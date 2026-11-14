@@ -23,7 +23,7 @@ import (
 // may keep its output open.
 const killGrace = 2 * time.Second
 
-func bashTool(procs *procTable) Tool {
+func bashTool(procs *procTable, env []string) Tool {
 	return Tool{
 		Name:         "bash",
 		ReplayUnsafe: true,
@@ -41,7 +41,7 @@ func bashTool(procs *procTable) Tool {
 			`"background":{"type":"boolean","description":"Launch and return immediately instead of waiting; requires log_file"},` +
 			`"log_file":{"type":"string","description":"Background only: file that receives stdout and stderr (appended)"}},` +
 			`"required":["command"]}`),
-		Run: func(ctx context.Context, c ToolCall) (string, error) { return runBash(ctx, procs, c) },
+		Run: func(ctx context.Context, c ToolCall) (string, error) { return runBash(ctx, procs, env, c) },
 	}
 }
 
@@ -52,7 +52,7 @@ type bashArgs struct {
 	LogFile    string `json:"log_file"`
 }
 
-func runBash(ctx context.Context, procs *procTable, c ToolCall) (string, error) {
+func runBash(ctx context.Context, procs *procTable, env []string, c ToolCall) (string, error) {
 	var a bashArgs
 	if err := decodeArgs(c.Arguments, &a); err != nil {
 		return "", err
@@ -61,7 +61,7 @@ func runBash(ctx context.Context, procs *procTable, c ToolCall) (string, error) 
 	case a.Command == "":
 		return "", errors.New("command is required")
 	case a.Background:
-		return launchBackground(ctx, procs, c, a)
+		return launchBackground(ctx, procs, env, c, a)
 	case a.LogFile != "":
 		return "", errors.New("log_file is only used with background: true")
 	}
@@ -73,6 +73,7 @@ func runBash(ctx context.Context, procs *procTable, c ToolCall) (string, error) 
 	}
 	cmd := exec.Command("bash", "-c", a.Command)
 	cmd.Dir = c.Workspace
+	cmd.Env = commandEnv(env)
 	out, err := captureOutput(cmd, c.Output)
 	if err != nil {
 		return "", err
@@ -201,7 +202,7 @@ func launchResult(pid, logPath string) string {
 
 // launchBackground starts a command that outlives the call. Its output goes
 // to the log file (appended), never to the call's captured output.
-func launchBackground(ctx context.Context, procs *procTable, c ToolCall, a bashArgs) (string, error) {
+func launchBackground(ctx context.Context, procs *procTable, env []string, c ToolCall, a bashArgs) (string, error) {
 	if a.LogFile == "" {
 		return "", errors.New("background commands need log_file: the file that receives their stdout and stderr")
 	}
@@ -237,6 +238,7 @@ func launchBackground(ctx context.Context, procs *procTable, c ToolCall, a bashA
 	defer log.Close() // the child keeps its own descriptor
 	cmd := exec.Command("bash", "-c", a.Command)
 	cmd.Dir = c.Workspace
+	cmd.Env = commandEnv(env)
 	cmd.Stdout, cmd.Stderr = log, log // stdin stays nil: /dev/null
 	bp, err := procs.start(ctx, c.SessionID, cmd)
 	if err != nil {
@@ -452,4 +454,13 @@ func stopAndWait(ctx context.Context, ps []*bgProc) error {
 		}
 	}
 	return nil
+}
+
+// commandEnv is this process's environment plus the runtime's CommandEnv;
+// nil (inherit) when there is nothing to add.
+func commandEnv(env []string) []string {
+	if len(env) == 0 {
+		return nil
+	}
+	return append(os.Environ(), env...)
 }

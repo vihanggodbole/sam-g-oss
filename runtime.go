@@ -215,7 +215,7 @@ func (r *preparedConfig) registerTools(host []Tool, owner *Runtime) []Diagnostic
 		d := Diagnostic{Category: CategoryError, Code: "invalid_tool", Tool: t.Name, Message: msg + "; the tool was skipped"}
 		diags = append(diags, d)
 	}
-	for _, t := range append(append(fileTools(&owner.fileLock), bashTool(&owner.procs), historyTool(owner), subagentsTool(owner)), valid...) {
+	for _, t := range append(append(fileTools(&owner.fileLock), bashTool(&owner.procs, r.cfg.CommandEnv), historyTool(owner), subagentsTool(owner)), valid...) {
 		if r.skipped[t.Name] {
 			continue
 		}

@@ -59,6 +59,10 @@ type Config struct {
 	// DocumentationDir is an absolute path installed explicitly by the host
 	// with InstallDocumentation. Open never writes documentation files.
 	DocumentationDir string `json:"-"`
+	// CommandEnv adds KEY=value entries to the environment of bash commands,
+	// after this process's own, so each runtime in one process can give its
+	// commands their own settings.
+	CommandEnv []string `json:"command_env,omitempty"`
 }
 
 // Provider supplies a model API's endpoint and credentials. BaseURL is a
