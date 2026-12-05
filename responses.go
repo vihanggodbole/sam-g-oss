@@ -145,7 +145,10 @@ func responsesBody(req modelRequest) ([]byte, error) {
 		"stream":       true,
 		"store":        false,
 	}
-	if req.model.auth == AuthGitHubCopilot && req.sessionID != "" {
+	// The conversation's ID keeps its requests on the provider's cache, so a
+	// follow-up reuses the prompt it has already read instead of reading it
+	// all again (slower to start, and more of the plan used).
+	if (req.model.auth == AuthGitHubCopilot || req.model.auth == AuthOpenAIChatGPT) && req.sessionID != "" {
 		b["prompt_cache_key"] = req.sessionID
 	}
 	if len(req.tools) > 0 {
@@ -189,7 +192,14 @@ func (c *modelClient) once(ctx context.Context, req modelRequest, body []byte, h
 		return nil, err
 	}
 	*rejected = "" // resolution succeeded, even if the provider returned the same token
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, ep.url, bytes.NewReader(body))
+	// A provider that goes quiet for streamIdle, before answering or in the
+	// middle of a stream, is given up on: a stalled connection would
+	// otherwise hold the turn until the owner stopped it.
+	rctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	idle := time.AfterFunc(streamIdle, func() { stop(errStreamIdle) })
+	defer idle.Stop()
+	hr, err := http.NewRequestWithContext(rctx, http.MethodPost, ep.url, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -207,6 +217,9 @@ func (c *modelClient) once(ctx context.Context, req modelRequest, body []byte, h
 	}
 	resp, err := hc.Do(hr)
 	if err != nil {
+		if quiet(ctx, rctx) { // nothing came back yet, so asking again repeats nothing
+			return nil, &modelError{msg: fmt.Sprintf("the model gave no answer in %v", streamIdle), retryable: true}
+		}
 		if identifiableCancellation(ctx, err) {
 			return nil, context.Cause(ctx)
 		}
@@ -230,13 +243,19 @@ func (c *modelClient) once(ctx context.Context, req modelRequest, body []byte, h
 		h.delta = func(string, string) {}
 	}
 	var res *modelResult
+	stream := &idleBody{r: resp.Body, idle: idle}
 	switch req.model.API.effective() {
 	case APIResponses:
-		res, err = decodeStream(resp.Body, c.maxEvent, h.delta)
+		res, err = decodeStream(stream, c.maxEvent, h.delta)
 	case APIAnthropicMessages:
-		res, err = decodeMessages(resp.Body, c.maxEvent, h.delta)
+		res, err = decodeMessages(stream, c.maxEvent, h.delta)
 	default:
 		err = errorf(CodeUnsupported, "unsupported model API %q", req.model.API)
+	}
+	if err != nil && quiet(ctx, rctx) {
+		// Part of the answer may already be shown: it ends here, said so,
+		// rather than starting again under it.
+		return nil, &modelError{msg: fmt.Sprintf("the model stopped sending for %v, so the answer was cut off; send your message again", streamIdle)}
 	}
 	if err != nil {
 		var me *modelError
@@ -639,4 +658,30 @@ func (it outputItem) refusal() string {
 		}
 	}
 	return sb.String()
+}
+
+// streamIdle is how long a model request may go without a byte from the
+// provider, before its answer begins or between parts of it.
+const streamIdle = 90 * time.Second
+
+var errStreamIdle = errors.New("model stream idle")
+
+// quiet reports a request given up on for silence, not stopped by the turn.
+func quiet(turn, request context.Context) bool {
+	return turn.Err() == nil && errors.Is(context.Cause(request), errStreamIdle)
+}
+
+// idleBody restarts the request's silence timer with every read that brings
+// something.
+type idleBody struct {
+	r    io.Reader
+	idle *time.Timer
+}
+
+func (b *idleBody) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if n > 0 {
+		b.idle.Reset(streamIdle)
+	}
+	return n, err
 }

@@ -95,20 +95,20 @@ func (s *Server) send(w http.ResponseWriter, rc *http.ResponseController, frame 
 
 // eventCursor reads the replay cursor from Last-Event-ID or ?after=. When
 // both are present they must agree.
+// eventCursor is where a stream resumes. A browser's EventSource that
+// reconnects sends Last-Event-ID, the last event it received, beside the
+// after it was first opened with; the header is the newer, so it wins.
 func eventCursor(r *http.Request) (int64, error) {
-	var cursor int64 = -1
-	for _, v := range []string{r.Header.Get("Last-Event-ID"), r.URL.Query().Get("after")} {
-		if v == "" {
-			continue
-		}
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n < 0 {
-			return 0, invalid("event cursor %q must be a non-negative integer", v)
-		}
-		if cursor >= 0 && n != cursor {
-			return 0, invalid("Last-Event-ID (%d) and after (%d) disagree", cursor, n)
-		}
-		cursor = n
+	v := r.Header.Get("Last-Event-ID")
+	if v == "" {
+		v = r.URL.Query().Get("after")
 	}
-	return max(cursor, 0), nil
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 {
+		return 0, invalid("event cursor %q must be a non-negative integer", v)
+	}
+	return n, nil
 }
