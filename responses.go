@@ -192,9 +192,10 @@ func (c *modelClient) once(ctx context.Context, req modelRequest, body []byte, h
 		return nil, err
 	}
 	*rejected = "" // resolution succeeded, even if the provider returned the same token
-	// A provider that goes quiet for streamIdle, before answering or in the
-	// middle of a stream, is given up on: a stalled connection would
-	// otherwise hold the turn until the owner stopped it.
+	// A provider that goes quiet is given up on: a stalled connection would
+	// otherwise hold the turn until the owner stopped it. It has streamIdle
+	// to begin answering, then streamQuiet between parts, as a model
+	// thinking hard at a high effort may send nothing for minutes.
 	rctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	idle := time.AfterFunc(streamIdle, func() { stop(errStreamIdle) })
@@ -214,6 +215,10 @@ func (c *modelClient) once(ctx context.Context, req modelRequest, body []byte, h
 		if err := c.auth.admitPlan(req.model.account); err != nil {
 			return nil, err
 		}
+	}
+	shown := false // text or a tool call reached the turn: asking again would repeat it
+	if delta := h.delta; delta != nil {
+		h.delta = func(a, b string) { shown = true; delta(a, b) }
 	}
 	resp, err := hc.Do(hr)
 	if err != nil {
@@ -253,9 +258,12 @@ func (c *modelClient) once(ctx context.Context, req modelRequest, body []byte, h
 		err = errorf(CodeUnsupported, "unsupported model API %q", req.model.API)
 	}
 	if err != nil && quiet(ctx, rctx) {
-		// Part of the answer may already be shown: it ends here, said so,
-		// rather than starting again under it.
-		return nil, &modelError{msg: fmt.Sprintf("the model stopped sending for %v, so the answer was cut off; send your message again", streamIdle)}
+		if !shown { // only thinking so far, never shown: asking again repeats nothing
+			return nil, &modelError{msg: fmt.Sprintf("the model stopped sending for %v before answering", streamQuiet), retryable: true}
+		}
+		// Part of the answer is already shown: it ends here, said so, rather
+		// than starting again under it.
+		return nil, &modelError{msg: fmt.Sprintf("the model stopped sending for %v, so the answer was cut off; send your message again", streamQuiet)}
 	}
 	if err != nil {
 		var me *modelError
@@ -660,9 +668,13 @@ func (it outputItem) refusal() string {
 	return sb.String()
 }
 
-// streamIdle is how long a model request may go without a byte from the
-// provider, before its answer begins or between parts of it.
-const streamIdle = 90 * time.Second
+// streamIdle is how long a model request may wait for the provider to begin
+// answering; streamQuiet how long it may then go without a byte (hidden
+// reasoning at a high effort can be long and silent).
+const (
+	streamIdle  = 90 * time.Second
+	streamQuiet = 10 * time.Minute
+)
 
 var errStreamIdle = errors.New("model stream idle")
 
@@ -681,7 +693,7 @@ type idleBody struct {
 func (b *idleBody) Read(p []byte) (int, error) {
 	n, err := b.r.Read(p)
 	if n > 0 {
-		b.idle.Reset(streamIdle)
+		b.idle.Reset(streamQuiet)
 	}
 	return n, err
 }
