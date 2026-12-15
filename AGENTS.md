@@ -35,3 +35,8 @@ product contracts in the linked authoritative guides, not duplicated here.
 - Use jj and only the `main` bookmark. Preserve unmerged work. Push only when
   authorized, with `jj git push --bookmark main`; never publish every ref or VCS
   working-state directories. Do not erase history as cache cleanup.
+- Make changes directly on `main`. Other agents push to it too: before starting,
+  before committing and before pushing, run `jj git fetch` and rebase local work
+  onto `main@origin`. Resolve conflicts; never overwrite upstream changes.
+- End with a concise report of changes, validation, cleanup and anything
+  deliberately retained or deferred.
