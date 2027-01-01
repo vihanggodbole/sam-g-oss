@@ -407,3 +407,37 @@ func (r *Runtime) Compact(ctx context.Context, req SessionRequest) (CompactAck, 
 	}
 	return ack, err
 }
+
+// StartAfreshRequest starts an idle session's model context over from Note.
+type StartAfreshRequest struct {
+	RequestID string `json:"request_id"`
+	SessionID string `json:"session_id"`
+	Note      string `json:"note"` // what the model is given in place of everything before; may be empty
+}
+
+// StartAfresh replaces everything said so far in an idle session's model
+// context with the host's note, without a model request: the note is installed
+// as a summary of all of it. Saved history stays, and the history tool still
+// reads it. A busy session returns a conflict. Pending guidance and the pause
+// flag are preserved. A session without history is left as it is.
+func (r *Runtime) StartAfresh(ctx context.Context, req StartAfreshRequest) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.mutate(req.RequestID, "start_afresh", req, nil, func(tx *sql.Tx) error {
+		s, err := loadSession(tx, req.SessionID)
+		if err != nil {
+			return err
+		}
+		if s.phase != PhaseIdle || r.workers[s.id] != nil {
+			return errBusy
+		}
+		var last int64
+		if err := tx.QueryRowContext(bg, "SELECT COALESCE(MAX(seq),0) FROM history WHERE session_id=?", s.id).Scan(&last); err != nil || last == 0 {
+			return err
+		}
+		return installNote(tx, s.id, newID("cmp"), req.Note, last)
+	})
+}

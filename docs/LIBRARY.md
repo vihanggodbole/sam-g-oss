@@ -534,6 +534,7 @@ Every session/auth mutating request has a `RequestID` that the caller chooses. H
 | `ListSteering(ctx, id)` → `[]Steering` | Pending guidance in arrival order, with the session's pause flag. |
 | `ClearSteering(ctx, SessionRequest)` → `ClearAck` | Clears all guidance pending at acceptance. It does not change applied history, the pause flag, or running work. |
 | `Compact(ctx, SessionRequest)` → `CompactAck` | Idle only. A busy session returns `conflict` "Session is running. Interrupt it or wait before compacting." Nothing is queued. |
+| `StartAfresh(ctx, StartAfreshRequest)` | Idle only, else `conflict`. Replaces the model's view of everything said so far with the host's `Note`, as an installed summary, without a model request. History, the `history` tool, pending guidance and the pause flag are unchanged. Emits `compaction.completed` with no model. A session without history is left as it is. |
 | `GetConfig`, `UpdateConfig` | See configuration above. |
 | `InspectContext(ctx, id)` → `ContextInfo` | Saved active or installed base instructions with `instructions_state`, resolved model, budgets, retained-context estimate and installed summary. No file reads. |
 | `ListTurns(ctx, ListQuery{SessionID, After, Before, Summary, Limit})` → `[]Turn, cursor` | Status, source, reason/error, frozen instructions unless `Summary`, and per-turn usage. `After` pages forward; `Before` pages backward, with `"0"` selecting the newest page. The returned cursor continues in the same direction. Do not combine them. Limit 0 or over 200 means 200. |

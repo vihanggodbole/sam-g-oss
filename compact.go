@@ -129,6 +129,20 @@ func installSummary(tx *sql.Tx, sid, tid string, spec *compactionSpec, res *summ
 	return appendEvent(tx, event(sid, EventCompactionCompleted, p).turn(tid).op(spec.id))
 }
 
+// installNote makes the host's note the summary of a session's history through
+// seq covered. No model made it, so its record names none.
+func installNote(tx *sql.Tx, sid, id, note string, covered int64) error {
+	now := nowMillis()
+	if _, err := tx.ExecContext(bg, `INSERT INTO compactions (id,session_id,state,prompt,model,covered_seq,summary,started_at,ended_at)
+ VALUES (?,?,'installed','','{}',?,?,?,?)`, id, sid, covered, note, now, now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(bg, `UPDATE sessions SET summary_id=? WHERE id=?`, id, sid); err != nil {
+		return err
+	}
+	return appendEvent(tx, event(sid, EventCompactionCompleted, CompactionPayload{CoveredSeq: covered}).op(id))
+}
+
 func rawInput(items ...any) []json.RawMessage {
 	out := make([]json.RawMessage, 0, len(items))
 	for _, it := range items {
