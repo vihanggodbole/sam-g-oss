@@ -47,18 +47,18 @@ The snapshot PUT is a replacement, not an append operation:
   fields and unknown fields on unrelated/manual model entries.
 - Keep every returned entry, including unavailable/unverified entries. Mark these
   `unavailable`, exclude them from executable choices, and display the reason.
-  Select Responses when explicitly reported, otherwise supported Copilot Opus 5.5 Messages when reported. Missing/false support is not fabricated; Messages requires a reported maximum output. Unsupported Messages profiles remain unavailable.
+  Select Responses when explicitly reported, otherwise Copilot Messages for a Claude model that fits its profile, otherwise Copilot Chat Completions. Missing/false support is not fabricated; Messages requires a reported maximum output. Unsupported Messages profiles remain unavailable.
 - With no chosen budget, use each model's provider-reported context capacity;
   use 128,000 tokens only when that capacity is unknown. With a chosen budget,
   use it capped by provider-reported capacity when supplied. Pi reference values
-  are not used as execution settings. Copy exact reported effort declarations. The exact Opus 5.5 native profile declares summarized/omitted thinking display separately from provider facts; Pi output limits are never installed.
+  are not used as execution settings. Copy exact reported effort declarations. The native Messages profile declares summarized/omitted thinking display separately from provider facts; Pi output limits are never installed.
   When discovered `reasoning_summaries` is missing/null, retain an existing
   `reasoning_summaries: true` on the same managed alias only if provider, account
   and model ID still match, discovery selects Responses, and the old entry uses
   Responses (including the legacy empty `api`). Explicit provider false overrides
   that declaration. New IDs, other scopes, manual aliases and incompatible
   transports do not supply a fallback. This preserves a local declaration, not
-  proof of provider support; the exact Opus Messages profile above is unchanged.
+  proof of provider support; the Messages profile above is unchanged.
   Generic API-key catalogs usually omit capabilities; verify/configure those
   models manually rather than infer support.
 - Require `confirm_empty: true` for a successful empty catalog. Failed discovery

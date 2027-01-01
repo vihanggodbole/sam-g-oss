@@ -86,12 +86,13 @@ type Provider struct {
 	APIKey string `json:"-"`
 }
 
-// ModelAPI selects one of the two native wire formats. Empty means Responses.
+// ModelAPI selects one of the three native wire formats. Empty means Responses.
 type ModelAPI string
 
 const (
 	APIResponses         ModelAPI = "responses"
 	APIAnthropicMessages ModelAPI = "anthropic_messages"
+	APIChatCompletions   ModelAPI = "chat_completions"
 )
 
 func (a ModelAPI) effective() ModelAPI {
@@ -321,11 +322,11 @@ func (m resolvedModel) supportsReasoning() bool {
 	return m.API.effective() == APIAnthropicMessages || len(m.ReasoningEfforts) > 0 || m.ReasoningSummaries
 }
 
-// defaultOutputCap bounds a Messages model's default reply cap.
+// defaultOutputCap bounds a Messages or Chat Completions model's default reply cap.
 const defaultOutputCap = 128_000
 
 // outputReserve is the configured reserve or, by default, for a Messages
-// model (whose replies it caps, thinking included) its verified maximum
+// or Chat Completions model (whose replies it caps, thinking included) its verified maximum
 // output up to defaultOutputCap and half its context, and for others
 // min(8192, context/4), which only keeps input room since nothing caps their
 // replies.
@@ -333,7 +334,7 @@ func (m resolvedModel) outputReserve(configured int) int {
 	if configured > 0 {
 		return configured
 	}
-	if m.API == APIAnthropicMessages && m.MaxOutputTokens > 0 {
+	if m.API.effective() != APIResponses && m.MaxOutputTokens > 0 {
 		reserve := min(m.MaxOutputTokens, defaultOutputCap)
 		if m.ContextTokens > 0 {
 			reserve = min(reserve, m.ContextTokens/2)

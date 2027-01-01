@@ -224,5 +224,7 @@ func catalogInput(catalog string) []json.RawMessage {
 	if catalog == "" {
 		return nil
 	}
-	return []json.RawMessage{json.RawMessage(mustJSON(map[string]any{"role": "developer", "content": catalog}))}
+	return []json.RawMessage{json.RawMessage(mustJSON(map[string]any{
+		"type": "message", "role": "developer", "content": []map[string]string{{"type": "input_text", "text": catalog}},
+	}))}
 }

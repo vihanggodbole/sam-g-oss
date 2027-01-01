@@ -8,7 +8,7 @@ import (
 	"io"
 )
 
-// readProviderEvent is the bounded SSE capture owner for both codecs. Protocol
+// readProviderEvent is the bounded SSE capture owner for every codec. Protocol
 // validation happens after capture; overflow cancels the request without retry.
 func readProviderEvent(br *bufio.Reader, maxEvent int) ([]byte, error) {
 	var data []byte
@@ -21,7 +21,7 @@ func readProviderEvent(br *bufio.Reader, maxEvent int) ([]byte, error) {
 			return nil, &modelError{msg: fmt.Sprintf("a provider stream event exceeded %s (max_provider_event_bytes); the request was stopped and is not retried. Raise the limit if this model legitimately sends larger events", formatBytes(maxEvent))}
 		}
 		if errors.Is(err, io.EOF) {
-			return nil, &modelError{msg: "response stream ended without a terminal event", retryable: true}
+			return nil, &modelError{msg: "response stream ended without a terminal event", retryable: true, cause: io.EOF}
 		}
 		if err != nil {
 			return nil, err

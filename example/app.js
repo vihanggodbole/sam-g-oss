@@ -87,7 +87,7 @@ function modelOptions() {
   $("model").replaceChildren(new Option(choices.length ? "Choose a model" : "Load models after signing in", ""));
   for (const model of choices) {
     const messages = model.api === "anthropic_messages";
-    const unsupported = model.supports_responses === false && !messages;
+    const unsupported = model.supports_responses === false && !model.api;
     const missingOutput = messages && model.max_output_tokens == null;
     const status = unsupported ? " · unsupported API" : missingOutput ? " · output limit needs configuration" : ["unavailable", "requires_action"].includes(model.availability) ? ` · ${model.availability}` : ` · ${model.api || "Responses (manual verification)"}`;
     const option = new Option(`${model.display_name || model.id} (${model.id})${status}`, model.id);
@@ -226,7 +226,7 @@ async function perform(name, owner) {
     const config = { account: account.name, disabled_tools: $("new-tools").checked ? [] : builtins };
     const workspace = $("workspace").value.trim(), title = $("name").value.trim() || "New session";
     const provider = authModes[account.provider], selected = choices.find((m) => m.id === $("model").value);
-    const native = selected?.api === "anthropic_messages";
+    const native = Boolean(selected?.api) && selected.api !== "responses";
     const definition = native ? { provider, model_id: selected.id, api: selected.api,
       max_output_tokens: selected.max_output_tokens, context_tokens: selected.context_tokens || 0,
       reasoning_efforts: selected.reasoning_efforts || [], reasoning_summaries: true } : undefined;

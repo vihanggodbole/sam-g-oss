@@ -25,19 +25,24 @@ type DiscoverModelsRequest struct {
 // Nil capabilities are unknown. ReasoningEfforts nil is unknown; [] means none.
 // Reference, when present, is separately sourced advice, not an upstream fact.
 type DiscoveredModel struct {
-	ID                 string          `json:"id"`
-	DisplayName        string          `json:"display_name"`
-	Availability       string          `json:"availability"`
-	API                ModelAPI        `json:"api,omitempty"` // selected supported codec, not an inferred provider fact
-	SupportsMessages   *bool           `json:"supports_messages,omitempty"`
-	MaxOutputTokens    *int            `json:"max_output_tokens,omitempty"`
-	SupportsResponses  *bool           `json:"supports_responses,omitempty"`
-	ContextTokens      *int            `json:"context_tokens,omitempty"`
-	ReasoningEfforts   []string        `json:"reasoning_efforts"`
-	ReasoningSummaries *bool           `json:"reasoning_summaries,omitempty"`
-	SupportsReasoning  *bool           `json:"supports_reasoning,omitempty"`
-	SupportsImages     *bool           `json:"supports_images,omitempty"`
-	Reference          *ModelReference `json:"reference,omitempty"`
+	ID                string   `json:"id"`
+	DisplayName       string   `json:"display_name"`
+	Availability      string   `json:"availability"`
+	API               ModelAPI `json:"api,omitempty"` // selected supported codec, not an inferred provider fact
+	SupportsMessages  *bool    `json:"supports_messages,omitempty"`
+	MaxOutputTokens   *int     `json:"max_output_tokens,omitempty"`
+	SupportsResponses *bool    `json:"supports_responses,omitempty"`
+	// SupportsChatCompletions, AdaptiveThinking and InPicker are Copilot's.
+	// InPicker is false for a model GitHub's own clients do not offer.
+	SupportsChatCompletions *bool           `json:"supports_chat_completions,omitempty"`
+	AdaptiveThinking        *bool           `json:"adaptive_thinking,omitempty"`
+	InPicker                *bool           `json:"in_picker,omitempty"`
+	ContextTokens           *int            `json:"context_tokens,omitempty"`
+	ReasoningEfforts        []string        `json:"reasoning_efforts"`
+	ReasoningSummaries      *bool           `json:"reasoning_summaries,omitempty"`
+	SupportsReasoning       *bool           `json:"supports_reasoning,omitempty"`
+	SupportsImages          *bool           `json:"supports_images,omitempty"`
+	Reference               *ModelReference `json:"reference,omitempty"`
 }
 
 const maxCatalogBody = 32 << 20
@@ -210,13 +215,30 @@ func catalogEntry(raw json.RawMessage, auth string) (DiscoveredModel, bool, erro
 	if err := catalogCapabilities(raw, auth, &m); err != nil {
 		return DiscoveredModel{}, false, err
 	}
-	if m.SupportsResponses != nil && *m.SupportsResponses {
-		m.API = APIResponses
-	} else if auth == AuthGitHubCopilot && m.SupportsMessages != nil && *m.SupportsMessages && m.ID == copilotMessagesModel && (m.SupportsReasoning == nil || *m.SupportsReasoning) {
-		m.API = APIAnthropicMessages
-	}
+	m.API = selectAPI(m)
 	m.Reference = modelReference(auth, m.ID)
 	return m, true, nil
+}
+
+// selectAPI picks the codec: Responses, else Messages where this runtime's
+// profile fits, else Chat Completions. Only a Copilot catalog reports the
+// last two. A Claude model that does not fit gets none: Chat Completions would
+// lose its signed thinking.
+func selectAPI(m DiscoveredModel) ModelAPI {
+	is := func(fact *bool) bool { return fact != nil && *fact }
+	no := func(fact *bool) bool { return fact != nil && !*fact }
+	switch {
+	case is(m.SupportsResponses):
+		return APIResponses
+	case is(m.SupportsMessages):
+		if no(m.SupportsReasoning) || no(m.AdaptiveThinking) || slices.Contains(olderMessagesModels, m.ID) {
+			return ""
+		}
+		return APIAnthropicMessages
+	case is(m.SupportsChatCompletions):
+		return APIChatCompletions
+	}
+	return ""
 }
 
 func publicProviderError(err error) error {
@@ -252,21 +274,25 @@ func ConfiguredModel(provider, account string, d DiscoveredModel, contextTokens 
 		m.MaxOutputTokens = *d.MaxOutputTokens
 	}
 	if d.API == APIAnthropicMessages {
-		// Exact-ID codec profile supports summarized/omitted native display.
+		// The codec profile supports summarized/omitted native display.
 		// This declaration is not a provider-reported Responses summary flag.
 		m.ReasoningSummaries = true
+		// A catalog may list a level such as "none", which adaptive thinking lacks.
+		m.ReasoningEfforts = slices.DeleteFunc(m.ReasoningEfforts, func(e string) bool { return !slices.Contains(messagesEfforts, e) })
+	}
+	if d.API == APIChatCompletions {
+		m.ReasoningSummaries = true // the provider sends readable reasoning unasked
 	}
 	switch {
 	case d.Availability == "unavailable" || d.Availability == "requires_action":
 		m.Unavailable = d.Availability
-	case d.API == APIAnthropicMessages && d.SupportsReasoning != nil && !*d.SupportsReasoning:
-		m.Unavailable = "the provider reports no thinking support; the native Opus 5.5 profile requires adaptive thinking"
 	case d.API == APIAnthropicMessages:
 		if d.MaxOutputTokens == nil {
 			m.Unavailable = "Messages output limit is unreported; verify max_output_tokens and configure manually"
 		}
 	case d.SupportsMessages != nil && *d.SupportsMessages && (d.SupportsResponses == nil || !*d.SupportsResponses):
-		m.Unavailable = "Messages transport is reported, but this model's native profile is not supported"
+		m.Unavailable = "Messages transport is reported, but this model lacks adaptive thinking or system messages inside a conversation"
+	case d.API == APIChatCompletions:
 	case d.SupportsResponses == nil:
 		m.Unavailable = "Responses support is unreported; verify and configure manually to use this model"
 	case !*d.SupportsResponses:

@@ -173,7 +173,7 @@ browser's stop-then-delete convenience cannot bypass that guard.
   lifecycle stages. Accepted text is append-only attributed history; the
   library owns timing, cancellation, fitting, and persistence. The host owns any
   approval UI. See [hook contracts](../LIBRARY.md#lifecycle-hooks-and-host-extensions).
-- **Model/provider:** all configured providers use the one executor with Responses/Messages codecs.
+- **Model/provider:** all configured providers use the one executor with Responses/Messages/Chat Completions codecs.
   `discovery.go` parses explicit upstream model catalogs; `model_reference.go`
   holds separate versioned advisory data. The stock host's catalog installation
   is a JSON-config operation, not a second runtime registry.

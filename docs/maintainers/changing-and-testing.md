@@ -57,7 +57,7 @@ history to guess intent.
 
 Discovery and provider mapping are owned by [`provider_target.go`](../../provider_target.go),
 [`discovery.go`](../../discovery.go), [`discovery_metadata.go`](../../discovery_metadata.go),
-and the Responses/Messages codecs. Keep provider-reported facts separate from
+and the Responses/Messages/Chat Completions codecs. Keep provider-reported facts separate from
 Pi references in [`model_reference.go`](../../model_reference.go) and
 [MODEL-METADATA.md](../MODEL-METADATA.md). Parser units live in
 [`discovery_metadata_test.go`](../../discovery_metadata_test.go).

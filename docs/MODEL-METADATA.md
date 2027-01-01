@@ -62,13 +62,18 @@ Recognize the direct model API fields consumed by VS Code Copilot Chat:
   an explicitly supplied list without it → false. Missing/null remains unknown.
 - `supported_endpoints` containing `/v1/messages` → `supports_messages: true`;
   an explicitly supplied list without it → false. Missing/null remains unknown.
+- `supported_endpoints` containing `/chat/completions` → `supports_chat_completions: true`;
+  an explicitly supplied list without it → false. A model of `capabilities.type`
+  `chat` without any list → true, as VS Code sends those there.
+- `capabilities.supports.adaptive_thinking` → `adaptive_thinking`.
+- `model_picker_enabled` → `in_picker`. It is only reported: some accounts have it
+  false for every model, so a host that hides the others must allow for that.
 
 `api` is sam's selected supported codec, not another provider fact: prefer
-`responses` when explicitly reported; otherwise select `anthropic_messages` only
-for Copilot's exact `claude-opus-5.5` profile with reported Messages transport
-and no contradictory provider-reported false thinking support.
-Other Messages models remain transport-visible but have no supported selected
-codec. Missing output capacity keeps a Messages entry needing configuration.
+`responses` when explicitly reported, then `anthropic_messages` for a model that
+fits the [native profile](#native-messages-support), then `chat_completions`.
+A Messages model that does not fit has no selected codec, even if Chat Completions
+is reported too. Missing output capacity keeps a Messages entry needing configuration.
 Do not infer an endpoint from a model prefix or an SDK request path.
 
 Sources at Microsoft commit `5863f5a7088958050792b5dccbe8b46c6e13eccc`:
@@ -89,10 +94,14 @@ receive neither these subscription-specific interpretations nor Pi references.
 
 ## Native Messages support
 
-The supported native profile is Copilot **claude-opus-5.5**: adaptive thinking,
+The supported native profile is Copilot's Claude models with adaptive thinking,
 native mid-conversation system messages, and efforts `low`, `medium`, `high`,
-`xhigh`, `max`. Budget-thinking profiles are not supported. Installation copies
-reported effort lists without guessing missing values; native summary display is
+`xhigh`, `max`. A model is left out when the catalog reports `thinking` or
+`adaptive_thinking` false, or when it is one of `olderMessagesModels` in
+`messages.go`, which pi-ai 1.12.0 lists as lacking either. Newer models need no
+entry here. Budget-thinking profiles are not supported. Installation copies
+reported effort lists without guessing missing values, less any effort this API
+lacks; native summary display is
 a local profile declaration, not a provider-reported catalog fact.
 
 Requests use Copilot bearer authentication and identification headers,
@@ -108,6 +117,18 @@ Provider entitlement and acceptance remain external requirements.
 The executable output bound must come from configuration or reported
 `capabilities.limits.max_output_tokens`, never the advisory Pi reference.
 See the [native request/settings contract](LIBRARY.md#native-messages-through-copilot).
+
+## Chat Completions support
+
+Copilot serves Gemini and Kimi only at `/chat/completions`. The fields follow the
+[pi-ai 1.12.0](https://www.npmjs.com/package/@earendil-works/pi-ai/v/1.12.0)
+`openai-completions` adapter and VS Code's
+[chatEndpoint.ts](https://github.com/microsoft/vscode/blob/main/extensions/copilot/src/platform/endpoint/node/chatEndpoint.ts):
+top-level `reasoning_effort`, readable reasoning in `reasoning_text`,
+`reasoning_content` or `reasoning`, and a private `reasoning_opaque` that goes back
+with the message it came with. See the
+[request and history contract](LIBRARY.md#chat-completions-through-copilot).
+Provider acceptance remains an external requirement.
 
 ## Pi reference snapshot
 

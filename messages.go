@@ -5,9 +5,10 @@ import (
 	"slices"
 )
 
-// The initial compatibility profile is exact-ID and Copilot-only. This is
-// request-format evidence from Pi 0.87.1, not entitlement or executable limits.
-const copilotMessagesModel = "claude-opus-5.5"
+// The Messages profile is Copilot-only: adaptive thinking, and system messages
+// inside a conversation. These older models lack one of them (Pi 1.12.0), which
+// the catalog does not always say; newer ones are taken to have both.
+var olderMessagesModels = []string{"claude-haiku-4.5", "claude-sonnet-4.6", "claude-sonnet-5"}
 
 var messagesEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
@@ -19,20 +20,25 @@ func validateModelAPI(m Model, p Provider) error {
 	case APIResponses:
 		return nil
 	case APIAnthropicMessages:
-		if p.Auth != AuthGitHubCopilot || m.ModelID != copilotMessagesModel {
-			return errorf(CodeUnsupported, "anthropic_messages currently supports only Copilot claude-opus-5.5 adaptive thinking")
+		if p.Auth != AuthGitHubCopilot || slices.Contains(olderMessagesModels, m.ModelID) {
+			return errorf(CodeUnsupported, "anthropic_messages supports only Copilot's Claude models with adaptive thinking and system messages inside a conversation")
 		}
 		if m.Unavailable == "" && m.MaxOutputTokens == 0 {
 			return errorf(CodeInvalidArgument, "Messages requires a verified positive max_output_tokens; Pi limits are advisory")
 		}
 		for _, effort := range m.ReasoningEfforts {
 			if !slices.Contains(messagesEfforts, effort) {
-				return errorf(CodeUnsupported, "Opus 5.5 adaptive thinking does not support effort %q", effort)
+				return errorf(CodeUnsupported, "Messages adaptive thinking does not support effort %q", effort)
 			}
 		}
 		return nil
+	case APIChatCompletions:
+		if p.Auth != AuthGitHubCopilot {
+			return errorf(CodeUnsupported, "chat_completions currently supports only Copilot")
+		}
+		return nil
 	default:
-		return errorf(CodeUnsupported, "unknown model API %q; choose responses or anthropic_messages", m.API)
+		return errorf(CodeUnsupported, "unknown model API %q; choose responses, anthropic_messages or chat_completions", m.API)
 	}
 }
 
@@ -76,7 +82,7 @@ func responsesInput(input []json.RawMessage) ([]json.RawMessage, error) {
 			return nil, errorf(CodeHistoryIncompatible, "malformed saved request item; history is unchanged")
 		}
 		if api := item["api"]; len(api) != 0 && string(api) != `"responses"` && string(api) != `""` {
-			return nil, errorf(CodeHistoryIncompatible, "native Messages context cannot be sent to Responses; explicitly switch this idle chat's model to create a portable-history boundary")
+			return nil, errorf(CodeHistoryIncompatible, "another protocol's private context cannot be sent to Responses; explicitly switch this idle chat's model to create a portable-history boundary")
 		}
 
 		out = append(out, raw)

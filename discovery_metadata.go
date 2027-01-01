@@ -60,13 +60,16 @@ func chatGPTCapabilities(raw json.RawMessage, m *DiscoveredModel) error {
 func copilotCapabilities(raw json.RawMessage, m *DiscoveredModel) error {
 	var v struct {
 		Endpoints    []string `json:"supported_endpoints"`
+		Picker       *bool    `json:"model_picker_enabled"`
 		Capabilities struct {
+			Type   string `json:"type"`
 			Limits struct {
 				Context *int `json:"max_context_window_tokens"`
 				Output  *int `json:"max_output_tokens"`
 			} `json:"limits"`
 			Supports struct {
 				Thinking *bool    `json:"thinking"`
+				Adaptive *bool    `json:"adaptive_thinking"`
 				Efforts  []string `json:"reasoning_effort"`
 				Vision   *bool    `json:"vision"`
 			} `json:"supports"`
@@ -80,7 +83,13 @@ func copilotCapabilities(raw json.RawMessage, m *DiscoveredModel) error {
 	m.SupportsReasoning = v.Capabilities.Supports.Thinking
 	m.ReasoningEfforts = v.Capabilities.Supports.Efforts
 	m.SupportsImages = v.Capabilities.Supports.Vision
+	m.AdaptiveThinking = v.Capabilities.Supports.Adaptive
+	m.InPicker = v.Picker
+	if v.Endpoints == nil && v.Capabilities.Type == "chat" {
+		m.SupportsChatCompletions = new(true) // what VS Code uses for a chat model that names no endpoint
+	}
 	if v.Endpoints != nil {
+		m.SupportsChatCompletions = new(slices.Contains(v.Endpoints, "/chat/completions"))
 		m.SupportsResponses = new(slices.Contains(v.Endpoints, "/responses"))
 		m.SupportsMessages = new(slices.Contains(v.Endpoints, "/v1/messages"))
 	}

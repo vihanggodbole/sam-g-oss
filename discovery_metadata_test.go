@@ -51,6 +51,35 @@ func TestMalformedCatalogMetadata(t *testing.T) {
 	}
 }
 
+// Which codec each model of a Copilot catalog gets, and why one gets none.
+func TestCopilotCodecs(t *testing.T) {
+	limits := `"limits":{"max_output_tokens":64000}`
+	raw := `{"data":[
+		{"id":"claude-opus-5.6","policy":{"state":"enabled"},"model_picker_enabled":true,"supported_endpoints":["/v1/messages","/chat/completions"],"capabilities":{"type":"chat",` + limits + `,"supports":{"adaptive_thinking":true,"reasoning_effort":["none","low","max"]}}},
+		{"id":"claude-sonnet-5","supported_endpoints":["/v1/messages","/chat/completions"],"capabilities":{"type":"chat",` + limits + `,"supports":{"adaptive_thinking":true}}},
+		{"id":"claude-budget","supported_endpoints":["/v1/messages"],"capabilities":{"type":"chat",` + limits + `,"supports":{"adaptive_thinking":false}}},
+		{"id":"gemini-helium","model_picker_enabled":false,"supported_endpoints":["/chat/completions"],"capabilities":{"type":"chat"}},
+		{"id":"kimi-k3.1-pro","capabilities":{"type":"chat"}},
+		{"id":"gpt-6.2-sol","supported_endpoints":["/chat/completions","/responses"],"capabilities":{"type":"chat"}},
+		{"id":"text-embedding","capabilities":{"type":"embeddings"}}]}`
+	models, err := parseCatalog([]byte(raw), AuthGitHubCopilot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []ModelAPI{APIAnthropicMessages, "", "", APIChatCompletions, APIChatCompletions, APIResponses, ""} {
+		m := ConfiguredModel("copilot", "me", models[i], 0)
+		if m.API != want || (m.Unavailable == "") != (want != "") {
+			t.Errorf("%s: %q, unavailable %q", m.ModelID, m.API, m.Unavailable)
+		}
+		if err := validateModelAPI(m, Provider{Auth: AuthGitHubCopilot}); want != "" && err != nil {
+			t.Error(err)
+		}
+	}
+	if got := ConfiguredModel("copilot", "me", models[0], 0).ReasoningEfforts; len(got) != 2 || !*models[0].InPicker || *models[3].InPicker || models[4].InPicker != nil {
+		t.Error("efforts or picker", got)
+	}
+}
+
 func TestCopilotMessagesMetadataKeepsProviderFacts(t *testing.T) {
 	raw := []byte(`{"data":[{"id":"claude-opus-5.5","policy":{"state":"enabled"},"supported_endpoints":["/v1/messages"],"capabilities":{"limits":{"max_context_window_tokens":1000000,"max_output_tokens":64000},"supports":{"thinking":true,"reasoning_effort":["low","high","xhigh","max"]}}},{"id":"claude-haiku-4.5","supported_endpoints":["/v1/messages"]},{"id":"future"},{"id":"dual","supported_endpoints":["/responses","/v1/messages"]}]}`)
 	models, err := parseCatalog(raw, AuthGitHubCopilot)

@@ -161,7 +161,7 @@
         <aside id="model-message" class="section-message" role="alert" hidden></aside>
         <form id="model-form">
           <label for="configured-model">Configured model</label><select id="configured-model"></select>
-          <label for="model-api">Native API</label><select id="model-api"><option value="responses">Responses (legacy default)</option><option value="anthropic_messages">Messages (Copilot Opus 5.5 only)</option></select>
+          <label for="model-api">Native API</label><select id="model-api"><option value="responses">Responses (legacy default)</option><option value="anthropic_messages">Messages (Copilot Claude models)</option><option value="chat_completions">Chat Completions (Copilot Gemini, Kimi and others)</option></select>
           <label for="max-output-tokens">Verified maximum output tokens (0 = unknown)</label><input id="max-output-tokens" type="number" min="0">
           <p class="hint">Messages requires a verified output bound. Its output reserve is a hard response cap, including thinking; it is not clamped. Summary display does not turn adaptive thinking off.</p>
           <label for="context-budget">Local context budget, tokens</label><input id="context-budget" type="number" min="1" required>

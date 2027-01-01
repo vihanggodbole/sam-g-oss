@@ -206,7 +206,7 @@ Contract: [auth storage](../AUTH-MODELS.md#one-auth-store-separate-from-conversa
 
 Do not reduce provider support to a different URL or credential header:
 
-- API-key providers and subscription accounts use the same executor (Messages is initially Copilot Opus 5.5 only),
+- API-key providers and subscription accounts use the same executor (Messages and Chat Completions are Copilot only),
   but subscription credentials are resolved through the matching account.
   A saved account never silently becomes API-key billing.
 - SIWC is pinned to public `https://api.openai.com/v1` Responses. It does not

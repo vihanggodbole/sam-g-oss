@@ -58,6 +58,7 @@ The compatibility profile is pinned to **`@earendil-works/pi-ai 0.87.1`** (`dist
 | Copilot token exchange | GitHub credential as **Bearer**, plus the four profile headers below. |
 | Catalog | Copilot Bearer token, the profile headers and `X-GitHub-Api-Version: 2026-06-01`. |
 | Messages | Same Copilot bearer/profile and canonical `X-Initiator`, `Openai-Intent`, `X-Client-Request-Id`; `/v1/messages?beta=true`, `anthropic-version: 2023-06-01`. Text, user images and local tools only; no Claude Code identity, extra beta flags, binding-drop or API-key fallback. |
+| Chat Completions | The same headers as Responses, at `/chat/completions`. Text, user images and local tools only. |
 | Responses | Copilot Bearer token and profile headers; `Openai-Intent: conversation-edits`; `X-Initiator` user/agent attribution; stable session `X-Client-Request-Id` and `prompt_cache_key`; `Copilot-Vision-Request: true` only when image input is present. Function tools explicitly use `strict:false`. |
 
 Profile headers are `User-Agent: GitHubCopilotChat/0.35.0`, `Editor-Version: vscode/1.107.0`, `Editor-Plugin-Version: copilot-chat/0.35.0`, and `Copilot-Integration-Id: vscode-chat`. These deliberately match Pi's Copilot compatibility identity; they are not a claim that sam-g is VS Code or that GitHub endorses this integration. They never apply to SIWC or API-key providers.

@@ -48,7 +48,7 @@ second version of it.
 
 ## Current scope
 
-The implementation has one executor with Responses/Messages codecs, six built-in tools (including
+The implementation has one executor with Responses/Messages/Chat Completions codecs, six built-in tools (including
 native one-level subagents), optional host Go tools/hooks, a thin HTTP/SSE adapter,
 and a local browser example. Child work reuses sessions and steering; it is not a
 second executor or a file-edit coordination system. See [SUBAGENTS.md](../SUBAGENTS.md).

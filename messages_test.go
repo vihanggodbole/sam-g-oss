@@ -15,7 +15,7 @@ const (
 )
 
 func messagesTestModel() Model {
-	return Model{Provider: "copilot", ModelID: copilotMessagesModel, API: APIAnthropicMessages, ContextTokens: 100000, MaxOutputTokens: 32000, ReasoningEfforts: []string{"low", "medium", "high", "xhigh", "max"}, ReasoningSummaries: true}
+	return Model{Provider: "copilot", ModelID: "claude-opus-5.6", API: APIAnthropicMessages, ContextTokens: 100000, MaxOutputTokens: 32000, ReasoningEfforts: []string{"low", "medium", "high", "xhigh", "max"}, ReasoningSummaries: true}
 }
 
 func messagesEvents(reason string, blocks ...map[string]any) []map[string]any {

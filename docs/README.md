@@ -15,8 +15,8 @@ statically; GitHub displays HTML source rather than running it.
 
 - **Go 1.27+**, on Linux or macOS. Bash is required for shell tools.
 - An OpenAI-compatible **Responses** endpoint, or a supported ChatGPT/Copilot
-  subscription account. Chat Completions is not supported. Copilot also supports
-  the exact native Messages profile described in the [library guide](LIBRARY.md#native-messages-through-copilot).
+  subscription account. Copilot also supports Chat Completions, and
+  the native Messages profile described in the [library guide](LIBRARY.md#native-messages-through-copilot).
 - Writable **local-disk** SQLite storage, with one runtime process owning each
   conversation database. Do not share or sync a live database over a network filesystem.
 - No Node.js or C toolchain is needed for the application. A workspace's tools
@@ -178,7 +178,7 @@ acknowledged background processes. See [recovery](LIBRARY.md#recovery).
 - Provider eligibility, entitlement, model availability, revocation and cache
   behavior depend on the upstream service. No silent model/account/billing fallback.
   See [provider limitations](AUTH-MODELS.md#provider-limitations).
-- Only the documented Responses/Messages profiles and inputs are supported.
+- Only the documented Responses/Messages/Chat Completions profiles and inputs are supported.
   Missing provider metadata stays unknown; local budgets are not exact token counts.
 - Runtime recovery is separate from process supervision. Configure and validate
   your own service manager and network access; installation and backgrounding do

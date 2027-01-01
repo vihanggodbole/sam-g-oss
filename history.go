@@ -260,7 +260,7 @@ func projectItem(raw json.RawMessage) (json.RawMessage, bool) {
 	}
 	var typ string
 	_ = json.Unmarshal(m["type"], &typ)
-	if string(m["api"]) == `"anthropic_messages"` {
+	if api := string(m["api"]); api == `"anthropic_messages"` || api == `"chat_completions"` {
 		return raw, true
 	}
 	if typ == "reasoning" {

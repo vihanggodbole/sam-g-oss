@@ -50,7 +50,7 @@ func (u Usage) validate() error {
 	return nil
 }
 
-// modelClient owns HTTP/auth for both codecs, main turns and compaction.
+// modelClient owns HTTP/auth for every codec, main turns and compaction.
 type modelClient struct {
 	http     *http.Client
 	auth     *AuthManager    // subscription credentials; nil without logins
@@ -119,6 +119,8 @@ func (c *modelClient) body(req modelRequest) ([]byte, error) {
 		return responsesBody(req)
 	case APIAnthropicMessages:
 		return messagesBody(req)
+	case APIChatCompletions:
+		return completionsBody(req)
 	default:
 		return nil, errorf(CodeUnsupported, "unsupported model API %q", req.model.API)
 	}
@@ -254,6 +256,8 @@ func (c *modelClient) once(ctx context.Context, req modelRequest, body []byte, h
 		res, err = decodeStream(stream, c.maxEvent, h.delta)
 	case APIAnthropicMessages:
 		res, err = decodeMessages(stream, c.maxEvent, h.delta)
+	case APIChatCompletions:
+		res, err = decodeCompletions(stream, c.maxEvent, h.delta)
 	default:
 		err = errorf(CodeUnsupported, "unsupported model API %q", req.model.API)
 	}
@@ -319,6 +323,9 @@ func (c *modelClient) endpoint(ctx context.Context, req modelRequest, rejected s
 	case APIAnthropicMessages:
 		ep.url += "/v1/messages?beta=true"
 		ep.header.Set("anthropic-version", "2023-06-01")
+		ep.secrets = append(ep.secrets, messagesSecrets(req.input)...)
+	case APIChatCompletions:
+		ep.url += "/chat/completions"
 		ep.secrets = append(ep.secrets, messagesSecrets(req.input)...)
 	default:
 		return endpoint{}, errorf(CodeUnsupported, "unsupported model API %q", m.API)

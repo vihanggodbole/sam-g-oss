@@ -56,7 +56,7 @@ type Provider struct {
     APIKey    string `json:"-"`           // direct key for Go hosts; never persisted
 }
 type Model struct {
-    API                ModelAPI `json:"api,omitempty"` // responses (also empty) or anthropic_messages
+    API                ModelAPI `json:"api,omitempty"` // responses (also empty), anthropic_messages or chat_completions
     MaxOutputTokens    int      `json:"max_output_tokens,omitempty"` // verified bound; 0 unknown
     Provider           string   `json:"provider"`
     ModelID            string   `json:"model_id"`
@@ -67,7 +67,7 @@ type Model struct {
 func LoadConfig(path string) (Config, error) // JSON; unknown fields ignored
 ```
 
-Responses requests use `BaseURL + "/responses"`; the supported Copilot Messages profile uses `BaseURL + "/v1/messages?beta=true"`. A non-empty `APIKey` is used as given; otherwise the variable named by `APIKeyEnv` is read from **this process's** environment when each model request starts. Scenario: you rotate a key. Editing it in another shell or in a service's environment file does not change a process that is already running; restart the server (or, in a Go host, call `os.Setenv` in that process) and the next request uses the new value. `APIKey` is copied at `Open`/`Reload`; change it through an explicit reload. Keys are never stored, returned, or included in events, and they are redacted from provider error messages. A provider with `Auth` set uses login accounts instead (no `api_key_env`), and `Open` requires `Config.Auth` with that login configured; see [Subscription login and accounts](#subscription-login-and-accounts).
+Responses requests use `BaseURL + "/responses"`; Copilot's Messages profile uses `BaseURL + "/v1/messages?beta=true"`, and its Chat Completions models `BaseURL + "/chat/completions"`. A non-empty `APIKey` is used as given; otherwise the variable named by `APIKeyEnv` is read from **this process's** environment when each model request starts. Scenario: you rotate a key. Editing it in another shell or in a service's environment file does not change a process that is already running; restart the server (or, in a Go host, call `os.Setenv` in that process) and the next request uses the new value. `APIKey` is copied at `Open`/`Reload`; change it through an explicit reload. Keys are never stored, returned, or included in events, and they are redacted from provider error messages. A provider with `Auth` set uses login accounts instead (no `api_key_env`), and `Open` requires `Config.Auth` with that login configured; see [Subscription login and accounts](#subscription-login-and-accounts).
 
 Execution budgets/options are declared in config. Explicit provider discovery may report some capabilities, but never installs aliases or guesses missing budgets. For Responses, when a model declares any reasoning efforts or reasoning summaries, requests include `reasoning.encrypted_content` so reasoning items can be replayed statelessly (every request uses `store: false`).
 
@@ -114,7 +114,7 @@ type CompactionConfig struct {
     Prompt         string `json:"prompt"`          // inline prompt, or
     PromptFile     string `json:"prompt_file"`     // contents prepared at setup/reload (not both)
     DisableAuto    bool   `json:"disable_auto"`
-    OutputReserve  int    `json:"output_reserve"`  // 0: a Messages model's max output up to 128000 and context/2, else min(8192, context/4); must be below each model's context
+    OutputReserve  int    `json:"output_reserve"`  // 0: a Messages or Chat Completions model's max output up to 128000 and context/2, else min(8192, context/4); must be below each model's context
     TriggerPercent int    `json:"trigger_percent"` // 0 means 90 (% of input budget)
     RecentPercent  int    `json:"recent_percent"`  // 0 means 20 (minimum % of input budget kept verbatim)
 }
@@ -171,8 +171,8 @@ and reload the chat after editing that file.
 
 Set `Model.API` to `APIAnthropicMessages` (`"anthropic_messages"`). Empty API or
 `"responses"` remains Responses. Unknown APIs and unsupported auth/API combinations
-fail definition validation. Initially Messages supports only Copilot's exact
-`claude-opus-5.5` adaptive profile with a verified positive `max_output_tokens`;
+fail definition validation. Messages supports only Copilot's Claude models with
+adaptive thinking and a verified positive `max_output_tokens`;
 no Anthropic API key, Claude Code OAuth, Pi process or older budget-thinking model.
 [Supported profile and catalog mappings](MODEL-METADATA.md#native-messages-support)
 is versioned separately from live acceptance.
@@ -181,8 +181,8 @@ is versioned separately from live acceptance.
   Messages `max_tokens`, including thinking. Zero uses the model's verified
   maximum output, at most 128000 and half its context, separately for main and
   summary models, so replies and thinking are not cut short by a small default;
-  for Responses models zero stays `min(8192, context_tokens/4)`, which only keeps
-  input room. A configured result must be positive, below context capacity and
+  for Responses models, and others without a known maximum output, zero stays `min(8192, context_tokens/4)`, which only keeps
+  input room. Chat Completions models take the same default. A configured result must be positive, below context capacity and
   at most that model's verified maximum output. Invalid settings fail; there is
   no clamp. Responses requests still have no hard output cap.
 - **Thinking:** always `thinking.type=adaptive`. Empty effort omits
@@ -225,6 +225,26 @@ is versioned separately from live acceptance.
   matching. Instruction/credential changes may invalidate signed context; use an
   explicit idle handoff or a new chat. Unknown external effects may repeat on
   recovery; saved outcomes do not. No live proxy compatibility is promised yet.
+
+### Chat Completions through Copilot
+
+`APIChatCompletions` (`"chat_completions"`) is for Copilot models served only there,
+such as Gemini and Kimi. It shares the executor, credentials, retries and recovery
+of the other two; the effective API is part of the binding here too.
+
+- **Request:** `max_tokens` is the output reserve, at most the model's reported
+  maximum output, and left out when that is unknown. A declared effort becomes
+  `reasoning_effort`. Developer instructions become system messages in place.
+- **Files from tools:** a tool message holds only text. Pictures follow the last
+  result of the answer in a user message of their own. A PDF is only the note
+  `[file NAME]`.
+- **Answer:** only `stop` or `tool_calls` completes one. A stream that ends before
+  a finish reason, an output limit, a content filter or a malformed call fails, and
+  runs nothing. Readable reasoning is streamed and saved also without
+  `reasoning_summary`, as the provider sends it unasked.
+- **History:** reasoning, text and calls are saved as separate items, and go back
+  as the one message they were, with the private `reasoning_opaque`. Public reads
+  leave that out. Another model needs an explicit switch, as above.
 
 ### Instructions
 
