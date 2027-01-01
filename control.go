@@ -51,6 +51,9 @@ type SteerRequest struct {
 	RequestID string `json:"request_id"`
 	SessionID string `json:"session_id"`
 	Text      string `json:"text"`
+	// Images go with the text, under the limits of StartTurnRequest.Images.
+	// Text may be empty when images are sent.
+	Images []Image `json:"images,omitempty"`
 }
 
 // SteerAck acknowledges durable guidance. TurnID is set when guidance started
@@ -73,6 +76,7 @@ type SessionRequest struct {
 type Steering struct {
 	ID        string    `json:"id"`
 	Text      string    `json:"text"`
+	Images    int       `json:"images,omitempty"` // number of images sent with the text
 	Paused    bool      `json:"paused"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -189,8 +193,11 @@ func (r *Runtime) Post(ctx context.Context, req PostRequest) (TurnAck, error) {
 // On an idle, unpaused session it starts a turn; on a paused session it waits
 // for Continue. Accepted work is owned by the Runtime, not ctx.
 func (r *Runtime) Steer(ctx context.Context, req SteerRequest) (SteerAck, error) {
-	if req.Text == "" {
-		return SteerAck{}, errorf(CodeInvalidArgument, "text is required")
+	if req.Text == "" && len(req.Images) == 0 {
+		return SteerAck{}, errorf(CodeInvalidArgument, "text or images are required")
+	}
+	if err := validateImages(req.Images); err != nil {
+		return SteerAck{}, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -223,20 +230,23 @@ func (r *Runtime) acceptSteering(tx *sql.Tx, req SteerRequest, notification bool
 		return ack, modelErr
 	}
 	if modelErr == nil {
+		if err := imagesFit(m, req.Images); err != nil {
+			return ack, err
+		}
 		if err := bindModel(tx, s, m); err != nil {
 			return ack, err
 		}
 	}
 	ack.SteeringID, ack.Paused = newID("steer"), s.paused
-	if _, err := tx.ExecContext(bg, `INSERT INTO steering (id,session_id,seq,text,status,created_at)
-	 VALUES (?,?,(SELECT COALESCE(MAX(seq),0)+1 FROM steering WHERE session_id=?),?,'pending',?)`,
-		ack.SteeringID, s.id, s.id, req.Text, nowMillis()); err != nil {
+	if _, err := tx.ExecContext(bg, `INSERT INTO steering (id,session_id,seq,text,images,status,created_at)
+	 VALUES (?,?,(SELECT COALESCE(MAX(seq),0)+1 FROM steering WHERE session_id=?),?,?,'pending',?)`,
+		ack.SteeringID, s.id, s.id, req.Text, mustJSON(req.Images), nowMillis()); err != nil {
 		return ack, err
 	}
 	if err := touchActivity(tx, s.id); err != nil {
 		return ack, err
 	}
-	p := SteeringPayload{SteeringID: ack.SteeringID, Text: req.Text, Paused: s.paused}
+	p := SteeringPayload{SteeringID: ack.SteeringID, Text: req.Text, Images: len(req.Images), Paused: s.paused}
 	if err := appendEvent(tx, event(s.id, EventSteeringAccepted, p)); err != nil {
 		return ack, err
 	}
@@ -333,11 +343,11 @@ func (r *Runtime) ListSteering(ctx context.Context, sessionID string) ([]Steerin
 	err = queryRows(db, func(rows *sql.Rows) error {
 		st := Steering{Paused: s.paused}
 		var ts int64
-		err := rows.Scan(&st.ID, &st.Text, &ts)
+		err := rows.Scan(&st.ID, &st.Text, &st.Images, &ts)
 		st.CreatedAt = fromMillis(ts)
 		out = append(out, st)
 		return err
-	}, "SELECT id, text, created_at FROM steering WHERE session_id = ? AND status = 'pending' ORDER BY seq", sessionID)
+	}, "SELECT id, text, COALESCE(json_array_length(images), 0), created_at FROM steering WHERE session_id = ? AND status = 'pending' ORDER BY seq", sessionID)
 	return out, readErr(ctx, err)
 }
 
@@ -357,7 +367,7 @@ func (r *Runtime) ClearSteering(ctx context.Context, req SessionRequest) (ClearA
 			err := rows.Scan(&id)
 			ack.Cleared = append(ack.Cleared, id)
 			return err
-		}, `UPDATE steering SET status = 'cleared' WHERE session_id = ? AND status = 'pending' RETURNING id`, req.SessionID)
+		}, `UPDATE steering SET status = 'cleared', images = 'null' WHERE session_id = ? AND status = 'pending' RETURNING id`, req.SessionID)
 		if err != nil {
 			return err
 		}

@@ -188,6 +188,8 @@ ALTER TABLE compactions ADD COLUMN cache_write_tokens INTEGER;`,
 	`ALTER TABLE tool_calls ADD COLUMN replay_unsafe INTEGER NOT NULL DEFAULT 0;`,
 	// 16: files a tool attached to its result, until the result enters history.
 	`ALTER TABLE tool_calls ADD COLUMN attachments TEXT;`,
+	// 17: images sent with guidance, until it enters history.
+	`ALTER TABLE steering ADD COLUMN images TEXT NOT NULL DEFAULT 'null';`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

@@ -358,13 +358,14 @@ func (s *Server) continueSession(r *http.Request) (int, any, error) {
 
 func (s *Server) steer(r *http.Request) (int, any, error) {
 	var body struct {
-		Text string `json:"text"`
+		Text   string      `json:"text"`
+		Images []sam.Image `json:"images"`
 	}
 	if err := s.decode(r, &body, false); err != nil {
 		return 0, nil, err
 	}
 	out, err := s.rt.Steer(r.Context(), sam.SteerRequest{
-		RequestID: requestID(r), SessionID: r.PathValue("id"), Text: body.Text,
+		RequestID: requestID(r), SessionID: r.PathValue("id"), Text: body.Text, Images: body.Images,
 	})
 	return http.StatusAccepted, out, err
 }

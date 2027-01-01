@@ -33,8 +33,8 @@ func (r *Runtime) startTurn(tx *sql.Tx, s *sessionRow, in userInput, source stri
 		return "", err
 	}
 	m := models.main
-	if len(in.images) > 0 && m.NoImages {
-		return "", errorf(CodeInvalidArgument, "model %q cannot read images; send text, or choose a model that can see images", m.Alias)
+	if err := imagesFit(m, in.images); err != nil {
+		return "", err
 	}
 	if err := bindModel(tx, s, m); err != nil {
 		return "", err
@@ -82,25 +82,32 @@ func bindModel(tx *sql.Tx, s *sessionRow, m resolvedModel) error {
 }
 
 func applyPending(tx *sql.Tx, sid, tid string) error {
-	type message struct{ id, text string }
+	type message struct {
+		id, text string
+		images   []Image
+	}
 	var messages []message
 	err := queryRows(tx, func(rows *sql.Rows) error {
 		var m message
-		err := rows.Scan(&m.id, &m.text)
+		var images []byte
+		err := rows.Scan(&m.id, &m.text, &images)
+		if err == nil {
+			err = json.Unmarshal(images, &m.images)
+		}
 		messages = append(messages, m)
 		return err
-	}, `SELECT id,text FROM steering WHERE session_id=? AND status='pending' ORDER BY seq`, sid)
+	}, `SELECT id,text,images FROM steering WHERE session_id=? AND status='pending' ORDER BY seq`, sid)
 	if err != nil {
 		return err
 	}
 	for _, m := range messages {
-		if _, err := appendHistory(tx, sid, tid, kindSteering, "", userMessage(m.text)); err != nil {
+		if _, err := appendHistory(tx, sid, tid, kindSteering, "", userMessage(m.text, m.images...)); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(bg, `UPDATE steering SET status='applied',turn_id=? WHERE id=?`, tid, m.id); err != nil {
+		if _, err := tx.ExecContext(bg, `UPDATE steering SET status='applied',turn_id=?,images='null' WHERE id=?`, tid, m.id); err != nil {
 			return err
 		}
-		if err := appendEvent(tx, event(sid, EventSteeringApplied, SteeringPayload{SteeringID: m.id, Text: m.text}).turn(tid)); err != nil {
+		if err := appendEvent(tx, event(sid, EventSteeringApplied, SteeringPayload{SteeringID: m.id, Text: m.text, Images: len(m.images)}).turn(tid)); err != nil {
 			return err
 		}
 	}

@@ -198,7 +198,7 @@ Every route is under `/v1`, except the health checks. Request and response bodie
 | `GET /v1/sessions/{id}/subagents` | `{"subagents":[...]}`: direct children with session, latest turn, account and history/event references | 200 |
 | `POST /v1/sessions/{id}/turns` `{prompt, images?}` | Start a turn (idle sessions only). `images` is `[{media_type, data}]` with base64 data (at most 4, 3.75 MiB together); see LIBRARY.md "Images". | 202 |
 | `GET /v1/sessions/{id}/turns?after=&before=&limit=&summary=` | Forward pages return `{"turns":[...],"next":"..."}`. `before=0` selects the newest page; earlier pages return `older`. `summary=true` omits frozen instructions but keeps status/reason/error, times and usage. Default `summary=false` preserves full turn records. Limit defaults to and is capped at 200. | 200 |
-| `POST /v1/sessions/{id}/steering` `{text}` | Add guidance | 202 |
+| `POST /v1/sessions/{id}/steering` `{text, images?}` | Add guidance; `images` as for turns | 202 |
 | `GET /v1/sessions/{id}/steering` | Pending guidance: `{"steering": [...]}` | 200 |
 | `DELETE /v1/sessions/{id}/steering` | Clear all pending guidance | 200 |
 | `POST /v1/sessions/{id}/interrupt` | Stop/pause current work and owned descendants (not unrelated sessions) | 202 |

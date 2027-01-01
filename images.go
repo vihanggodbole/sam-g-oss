@@ -51,6 +51,13 @@ func validateImages(images []Image) error {
 	return nil
 }
 
+func imagesFit(m resolvedModel, images []Image) error {
+	if len(images) > 0 && m.NoImages {
+		return errorf(CodeInvalidArgument, "model %q cannot read images; send text, or choose a model that can see images", m.Alias)
+	}
+	return nil
+}
+
 func (img Image) dataURL() string {
 	return "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)
 }

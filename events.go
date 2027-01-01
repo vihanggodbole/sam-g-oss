@@ -152,6 +152,7 @@ type (
 	SteeringPayload struct {
 		SteeringID string `json:"steering_id"`
 		Text       string `json:"text"`
+		Images     int    `json:"images,omitempty"` // number of images sent with the text
 		Paused     bool   `json:"paused,omitempty"`
 	}
 	// SteeringClearedPayload: steering.cleared.
