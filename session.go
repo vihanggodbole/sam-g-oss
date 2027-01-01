@@ -53,7 +53,7 @@ type ActiveTool struct {
 type Turn struct {
 	ID           string     `json:"id"`
 	Status       string     `json:"status"` // running, suspended, completed, cancelled, failed, legacy interrupted
-	Source       string     `json:"source"` // prompt, continue, steering, follow_up
+	Source       string     `json:"source"` // prompt, continue, steering, follow_up, post
 	Reason       string     `json:"reason,omitempty"`
 	Error        string     `json:"error,omitempty"`
 	Instructions string     `json:"instructions,omitempty"`

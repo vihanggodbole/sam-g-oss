@@ -36,6 +36,15 @@ type TurnAck struct {
 	TurnID    string `json:"turn_id"`
 }
 
+// PostRequest adds a finished exchange to an idle session without running a
+// model. Its RequestID follows the same retry rule as other mutations.
+type PostRequest struct {
+	RequestID string `json:"request_id"`
+	SessionID string `json:"session_id"`
+	Prompt    string `json:"prompt"` // the user's side, such as what the text is and where it came from
+	Text      string `json:"text"`   // the assistant's side
+}
+
 // SteerRequest submits guidance for the session's current or next turn. A
 // required RequestID makes retries safe when the acknowledgement is uncertain.
 type SteerRequest struct {
@@ -132,6 +141,46 @@ func (r *Runtime) begin(requestID, op string, args any, sessionID string, in use
 	if fresh {
 		r.launch(sessionID, false)
 	}
+	return ack, err
+}
+
+// Post records an exchange the host already knows both sides of: Prompt as the
+// user's message and Text as the assistant's answer to it. They enter history
+// as one completed turn (source "post"); no model is asked, no hook runs and no
+// usage is recorded. The model reads them as part of the conversation at the
+// next turn. Idle only: a busy session returns CodeConflict. A pause and any
+// guidance waiting under it stay as they are.
+func (r *Runtime) Post(ctx context.Context, req PostRequest) (TurnAck, error) {
+	if req.Prompt == "" || req.Text == "" {
+		return TurnAck{}, errorf(CodeInvalidArgument, "prompt and text are required")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	ack := TurnAck{SessionID: req.SessionID}
+	err := r.mutate(req.RequestID, "post", req, &ack, func(tx *sql.Tx) error {
+		s, err := loadSession(tx, req.SessionID)
+		if err != nil {
+			return err
+		}
+		if s.phase != PhaseIdle || r.workers[s.id] != nil {
+			return errBusy
+		}
+		ack.TurnID = newID("turn")
+		now := nowMillis()
+		if _, err := tx.ExecContext(bg, `INSERT INTO turns (id,session_id,status,source,started_at,ended_at) VALUES (?,?,'completed','post',?,?)`, ack.TurnID, s.id, now, now); err != nil {
+			return err
+		}
+		if err := appendEvent(tx, event(s.id, EventTurnStarted, TurnStartedPayload{Source: "post", Prompt: req.Prompt, Reasoning: "unavailable"}).turn(ack.TurnID)); err != nil {
+			return err
+		}
+		if _, err := appendHistory(tx, s.id, ack.TurnID, kindUser, "", userMessage(req.Prompt)); err != nil {
+			return err
+		}
+		if _, err := appendHistory(tx, s.id, ack.TurnID, kindOutput, "", assistantMessage(req.Text)); err != nil {
+			return err
+		}
+		return appendEvent(tx, event(s.id, EventTurnCompleted, TurnEndedPayload{}).turn(ack.TurnID))
+	})
 	return ack, err
 }
 

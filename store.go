@@ -265,6 +265,10 @@ func userMessage(text string, images ...Image) map[string]any {
 	return map[string]any{"type": "message", "role": "user", "content": content}
 }
 
+func assistantMessage(text string) map[string]any {
+	return map[string]any{"type": "message", "role": "assistant", "content": []map[string]any{{"type": "output_text", "text": text}}}
+}
+
 // dedupe implements request-ID idempotency inside tx. It returns the saved
 // acknowledgement when the request was already accepted.
 func dedupe(q querier, requestID, op string, args any) (saved []byte, hash string, err error) {
