@@ -2,6 +2,7 @@ package sam
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 )
 
@@ -72,8 +73,37 @@ func messagesBody(req modelRequest) ([]byte, error) {
 		b["tools"] = tools
 	}
 	// No Claude Code identity, fallback, binding-drop policy or unrelated betas.
-	// No cache hints: the stable leading system/tools layout is not a hit promise.
+	if len(req.tools) > 0 { // not a one-off summary, whose input is never sent again
+		in.cacheHints()
+	}
 	return json.Marshal(b)
+}
+
+// cacheHints asks the provider to keep what it read: up to the instructions
+// (the tools come before them), and up to the end of the conversation, which
+// the next request continues. The API caches nothing unless asked. A hint is
+// not a promise of a hit.
+func (in *messagesInput) cacheHints() {
+	hint := func(blocks []any) {
+		if len(blocks) == 0 {
+			return
+		}
+		last := &blocks[len(blocks)-1]
+		marked := map[string]any{"cache_control": map[string]string{"type": "ephemeral"}}
+		switch b := (*last).(type) {
+		case map[string]string:
+			for k, v := range b {
+				marked[k] = v
+			}
+		case map[string]any:
+			maps.Copy(marked, b)
+		default:
+			return // the model's own block, sent back exactly as it was
+		}
+		*last = marked
+	}
+	hint(in.system)
+	hint(in.messages[len(in.messages)-1].Content)
 }
 
 func messagesText(text string) map[string]string {

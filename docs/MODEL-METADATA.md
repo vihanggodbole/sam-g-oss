@@ -97,7 +97,9 @@ a local profile declaration, not a provider-reported catalog fact.
 
 Requests use Copilot bearer authentication and identification headers,
 `/v1/messages?beta=true`, and `anthropic-version: 2023-06-01`. sam-g requests no
-extra beta flags, eager streaming or cache hints. Ordered signed-thinking replay
+extra beta flags or eager streaming. Conversation requests mark the end of the
+instructions and of the conversation for caching (`cache_control`), as this API
+caches nothing unasked; whether Copilot honors it is unverified. Ordered signed-thinking replay
 is retained unchanged. This profile follows the public
 [@earendil-works/pi-ai 0.87.1](https://www.npmjs.com/package/@earendil-works/pi-ai/v/0.87.1)
 Anthropic Messages adapter and [Anthropic Messages API](https://docs.anthropic.com/en/api/messages).

@@ -336,3 +336,22 @@ func TestMessagesFragmentedToolInputStaysLiteral(t *testing.T) {
 		t.Fatal("block lifecycle changed prior buffers")
 	}
 }
+
+// The API caches nothing unasked, and a long chat read anew each time costs
+// many times more: a conversation's request must ask, a summary's need not.
+func TestMessagesCacheHints(t *testing.T) {
+	m := resolvedModel{Alias: "claude", Model: messagesTestModel(), auth: AuthGitHubCopilot}
+	req := modelRequest{model: m, instructions: "trusted", input: rawInput(userMessage("first"), userMessage("last")), maxTokens: 8192}
+	if body, err := messagesBody(req); err != nil || strings.Contains(string(body), "cache_control") {
+		t.Fatal("a request without tools asks for caching", err)
+	}
+	req.tools = []Tool{{Name: "t", Parameters: json.RawMessage(`{"type":"object"}`)}}
+	body, err := messagesBody(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const hint = `{"cache_control":{"type":"ephemeral"},"text":`
+	if s := string(body); strings.Count(s, "cache_control") != 2 || !strings.Contains(s, hint+`"trusted"`) || !strings.Contains(s, hint+`"last"`) {
+		t.Fatal(s)
+	}
+}
