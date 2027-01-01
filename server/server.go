@@ -18,8 +18,8 @@ import (
 // Defaults for the Server's adjustable limits.
 const (
 	// DefaultMaxBodyBytes bounds JSON request bodies. It is generous so that
-	// large prompts and configurations fit; it only stops runaway input.
-	DefaultMaxBodyBytes = 8 << 20
+	// large prompts, with their images, and configurations fit; it only stops runaway input.
+	DefaultMaxBodyBytes = 24 << 20
 	// DefaultWriteTimeout bounds each SSE write.
 	DefaultWriteTimeout = 30 * time.Second
 	// DefaultHeartbeat is the idle interval between SSE keep-alive comments.

@@ -34,7 +34,7 @@ driver is pure Go, so no C toolchain is needed.
 
 ```json
 {
-  "server": { "listen": "127.0.0.1:8080", "max_body_bytes": 8388608, "sse_write_timeout_seconds": 30 },
+  "server": { "listen": "127.0.0.1:8080", "max_body_bytes": 25165824, "sse_write_timeout_seconds": 30 },
   "database_path": "~/.sam-g/sessions.db",
   "providers": {
     "openai": { "base_url": "https://api.openai.com/v1", "api_key_env": "OPENAI_API_KEY" }
@@ -48,7 +48,7 @@ driver is pure Go, so no C toolchain is needed.
 ```
 
 - `server.resume_on_start` defaults to false. Set it to true and restart to resume saved unfinished operations after listener setup. The server logs an explicit warning: **replay-allowed tools/hooks may repeat effects**; unfinished replay-unsafe calls are skipped with results for the agent, and known saved outcomes never rerun. See [recovery policy](LIBRARY.md#recovery). This is a startup-only choice, not SIGHUP-mutable, and there is no HTTP `/resume` endpoint. A Go host may call `Runtime.Resume(ctx)` directly.
-- `server.max_body_bytes` bounds each JSON request body; 0 or absent means 8 MiB. `server.sse_write_timeout_seconds` bounds each SSE write; 0 or absent means 30 s. Restart to change them.
+- `server.max_body_bytes` bounds each JSON request body; 0 or absent means 24 MiB. `server.sse_write_timeout_seconds` bounds each SSE write; 0 or absent means 30 s. Restart to change them.
 - `server.listen` defaults to `127.0.0.1:8080`. Only loopback addresses (`127.0.0.1`, `::1`, `localhost`) and Tailscale addresses (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) are accepted. `0.0.0.0`, `:8080`, and LAN or public IPs are refused at startup, because the API has no authentication.
 - `api_key_env` names an environment variable. The key itself never goes in the file, the database, events, responses, or logs. `GET /v1/providers` reports only `has_credential`. The key is read from the server process's own environment when each model request starts. Editing a shell profile or the service's environment file does not reach a running process: restart the server (for example `systemctl --user restart sam-g`) and the next request uses the new value.
 - Every other field is the library's `Config`. The library documentation covers model entries, reasoning options, and session defaults. Declare multiple providers and models under their maps. Sessions and compaction pick them by name and use each captured definition's API. Models expose `api` (`responses`, or for Copilot `anthropic_messages` or `chat_completions`) and `max_output_tokens`; legacy omitted API means Responses. Discovery reports nullable `supports_messages`/`max_output_tokens` alongside truthful `supports_responses`, plus the selected supported `api`. See [native settings/history and hard caps](LIBRARY.md#native-messages-through-copilot).
@@ -176,7 +176,7 @@ These paths and diagnostics describe the server machine, not browser-local files
 
 ## API
 
-Every route is under `/v1`, except the health checks. Request and response bodies are JSON. A request body must be exactly one JSON value (trailing whitespace is fine; any other trailing data is rejected before anything changes), must not contain unknown fields, and is limited to `server.max_body_bytes` (8 MiB by default).
+Every route is under `/v1`, except the health checks. Request and response bodies are JSON. A request body must be exactly one JSON value (trailing whitespace is fine; any other trailing data is rejected before anything changes), must not contain unknown fields, and is limited to `server.max_body_bytes` (24 MiB by default).
 
 | Route | Purpose | Success |
 | --- | --- | --- |
@@ -196,7 +196,7 @@ Every route is under `/v1`, except the health checks. Request and response bodie
 | `DELETE /v1/sessions/{id}` | Delete an idle session; `children_busy` if owned children have unfinished work. Their histories are preserved after allowed deletion. | 204 |
 | `POST /v1/sessions/{id}/subagents` `{name?, prompt, workspace?, config?}` | Atomically create/start a child, return ordinary `TurnAck`; requires Idempotency-Key. [Selections/recovery](SUBAGENTS.md). | 202 |
 | `GET /v1/sessions/{id}/subagents` | `{"subagents":[...]}`: direct children with session, latest turn, account and history/event references | 200 |
-| `POST /v1/sessions/{id}/turns` `{prompt, images?}` | Start a turn (idle sessions only). `images` is `[{media_type, data}]` with base64 data (at most 4, 3.75 MiB together); see LIBRARY.md "Images". | 202 |
+| `POST /v1/sessions/{id}/turns` `{prompt, images?}` | Start a turn (idle sessions only). `images` is `[{media_type, data}]` with base64 data (at most 20, 3.75 MiB each and about 15 MiB together); see LIBRARY.md "Images". | 202 |
 | `GET /v1/sessions/{id}/turns?after=&before=&limit=&summary=` | Forward pages return `{"turns":[...],"next":"..."}`. `before=0` selects the newest page; earlier pages return `older`. `summary=true` omits frozen instructions but keeps status/reason/error, times and usage. Default `summary=false` preserves full turn records. Limit defaults to and is capped at 200. | 200 |
 | `POST /v1/sessions/{id}/steering` `{text, images?}` | Add guidance; `images` as for turns | 202 |
 | `GET /v1/sessions/{id}/steering` | Pending guidance: `{"steering": [...]}` | 200 |
@@ -580,7 +580,7 @@ Or, if the dev server listens on the machine's Tailscale address, open that addr
 
 | Setting | Value | Configurable |
 | --- | --- | --- |
-| JSON request body | 8 MiB | `server.max_body_bytes` |
+| JSON request body | 24 MiB | `server.max_body_bytes` |
 | SSE write deadline | 30 s per write | `server.sse_write_timeout_seconds` |
 | Model catalog envelope | 32 MiB, fail on overflow, no truncation | fixed |
 | Provider SSE event (assembled) | 32 MiB | `max_provider_event_bytes` (library setting) |

@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -49,7 +50,8 @@ func TestImagesAreCheckedBeforeAcceptance(t *testing.T) {
 	for name, images := range map[string][]Image{
 		"wrong type":     {{MediaType: "image/jpeg", Data: pic}},
 		"not an image":   {{MediaType: "image/png", Data: []byte("hello")}},
-		"too many":       {{"image/png", pic}, {"image/png", pic}, {"image/png", pic}, {"image/png", pic}, {"image/png", pic}},
+		"too many":       slices.Repeat([]Image{{"image/png", pic}}, maxImages+1),
+		"too large":      {{"image/png", append(slices.Clone(pic), make([]byte, maxImageBytes)...)}},
 		"unknown format": {{MediaType: "image/tiff", Data: pic}},
 	} {
 		if ErrorCodeOf(validateImages(images)) != CodeInvalidArgument {
@@ -58,6 +60,21 @@ func TestImagesAreCheckedBeforeAcceptance(t *testing.T) {
 	}
 	if err := validateImages([]Image{{"image/png", pic}}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A full message of images always reaches the model; older ones give way.
+func TestOldImagesGiveWay(t *testing.T) {
+	full := make([]Image, maxImages)
+	for i := range full {
+		full[i] = Image{"image/jpeg", make([]byte, maxImagesBytes/maxImages)}
+	}
+	got := capRequestFiles(rawInput(userMessage("old", full[0]), userMessage("new", full...)))
+	if strings.Contains(string(got[0]), "input_image") || !strings.Contains(string(got[0]), "old [image]") {
+		t.Errorf("the old one stayed: %.200s", got[0])
+	}
+	if n := strings.Count(string(got[1]), "input_image"); n != maxImages {
+		t.Errorf("the new message kept %d images", n)
 	}
 }
 

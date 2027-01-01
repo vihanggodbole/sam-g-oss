@@ -192,21 +192,27 @@ var pdfPage = regexp.MustCompile(`/Type\s*/Page[^s]`)
 // them, so this is an estimate for context accounting only.
 func pdfPages(data []byte) int { return len(pdfPage.FindAllIndex(data, -1)) }
 
-// capRequestFiles keeps the newest tool-attached files within
-// maxRequestFileBytes and turns older ones into [file NAME] notes, so files
-// read earlier in a long chat cannot push a request past what a provider
-// accepts before compaction summarizes them.
+// capRequestFiles keeps the newest images of prompts and tool-attached files
+// within maxRequestFileBytes and turns older ones into [image] and [file NAME]
+// notes, so those earlier in a long chat cannot push a request past what a
+// provider accepts before compaction summarizes them.
 func capRequestFiles(input []json.RawMessage) []json.RawMessage {
 	out := slices.Clone(input)
 	total := 0
 	for i := len(out) - 1; i >= 0; i-- {
 		var item outputItem
-		if json.Unmarshal(out[i], &item) != nil || item.Type != "function_call_output" || !item.Output.files() {
+		if json.Unmarshal(out[i], &item) != nil {
 			continue
 		}
-		total += item.Output.fileBytes()
-		if total > maxRequestFileBytes {
-			out[i] = filesAsNotes(out[i], item)
+		switch {
+		case item.Type == "message" && item.imageCount() > 0:
+			if total += item.imageBytes(); total > maxRequestFileBytes {
+				out[i] = item.withoutImages()
+			}
+		case item.Type == "function_call_output" && item.Output.files():
+			if total += item.Output.fileBytes(); total > maxRequestFileBytes {
+				out[i] = filesAsNotes(out[i], item)
+			}
 		}
 	}
 	return out

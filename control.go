@@ -14,7 +14,7 @@ type StartTurnRequest struct {
 	RequestID string `json:"request_id"`
 	SessionID string `json:"session_id"`
 	Prompt    string `json:"prompt"`
-	// Images go with the prompt (at most 4, 3.75 MiB together). The session's
+	// Images go with the prompt (at most 20, 3.75 MiB each and about 15 MiB together). The session's
 	// model must not report that it cannot read images. Prompt may be empty
 	// when images are sent.
 	Images []Image `json:"images,omitempty"`

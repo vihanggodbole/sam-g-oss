@@ -18,11 +18,13 @@ type Image struct {
 }
 
 const (
-	maxImages = 4
-	// maxImageBytes bounds all images of one prompt together, so even a single
-	// image stays within the Messages limit of 5 MB of base64 per image and
-	// the server's default request body limit.
+	maxImages = 20
+	// maxImageBytes bounds one image, which the Messages API takes up to 5 MB
+	// of base64 on some platforms.
 	maxImageBytes = 15 << 18 // 3.75 MiB
+	// maxImagesBytes bounds all images of one prompt together, so that they
+	// fit within maxRequestFileBytes once encoded.
+	maxImagesBytes = maxRequestFileBytes/4*3 - 4096
 	// imageCostTokens approximates what a provider counts for one image, so
 	// context estimates never treat an image's base64 text as prompt text.
 	imageCostTokens = 1500
@@ -43,10 +45,13 @@ func validateImages(images []Image) error {
 		if len(img.Data) == 0 || http.DetectContentType(img.Data) != img.MediaType {
 			return errorf(CodeInvalidArgument, "image %d is not a %s file", i+1, img.MediaType)
 		}
+		if len(img.Data) > maxImageBytes {
+			return errorf(CodeInvalidArgument, "image %d is %d bytes; at most %d bytes are allowed. Send a smaller one", i+1, len(img.Data), maxImageBytes)
+		}
 		total += len(img.Data)
 	}
-	if total > maxImageBytes {
-		return errorf(CodeInvalidArgument, "images total %d bytes; at most %d bytes can be sent with one prompt. Send smaller or fewer images", total, maxImageBytes)
+	if total > maxImagesBytes {
+		return errorf(CodeInvalidArgument, "images total %d bytes; at most %d bytes can be sent with one prompt. Send smaller or fewer images", total, maxImagesBytes)
 	}
 	return nil
 }
@@ -89,7 +94,7 @@ func withoutImages(input []json.RawMessage) []json.RawMessage {
 	for i, raw := range input {
 		var item outputItem
 		if json.Unmarshal(raw, &item) == nil && item.Type == "message" && item.imageCount() > 0 {
-			raw = json.RawMessage(mustJSON(userMessage(withImageNotes(item.text(), item.imageCount()))))
+			raw = item.withoutImages()
 		}
 		if item.Type == "function_call_output" && item.Output.files() {
 			raw = filesAsNotes(raw, item)
@@ -97,6 +102,22 @@ func withoutImages(input []json.RawMessage) []json.RawMessage {
 		out[i] = raw
 	}
 	return out
+}
+
+// withoutImages is a saved message with its images replaced by notes.
+func (it outputItem) withoutImages() json.RawMessage {
+	return json.RawMessage(mustJSON(userMessage(withImageNotes(it.text(), it.imageCount()))))
+}
+
+// imageBytes is the encoded size of a saved message's images.
+func (it outputItem) imageBytes() int {
+	n := 0
+	for _, c := range it.Content {
+		if c.Type == "input_image" {
+			n += len(c.ImageURL)
+		}
+	}
+	return n
 }
 
 // imageCount counts the image parts of a saved message.
